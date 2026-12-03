@@ -371,10 +371,13 @@ with tab6:
 
     if st.button("Start Live Stream"):
         test_path = Path("fraudTest.csv")
-        if not test_path.exists():
-            st.error("`fraudTest.csv` not found in the workspace.")
+        sample_path = Path("data/sample_stream.csv")
+        data_source = test_path if test_path.exists() else sample_path
+
+        if not data_source.exists():
+            st.error("Neither `fraudTest.csv` nor `data/sample_stream.csv` was found.")
         else:
-            raw_slice = pd.read_csv(test_path, nrows=25000)
+            raw_slice = pd.read_csv(data_source, nrows=25000)
             feat_slice = engineer_features(raw_slice)
             feat_slice["Actual_Label"] = raw_slice["is_fraud"].astype(int).values
 

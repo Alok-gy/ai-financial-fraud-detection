@@ -1,5 +1,6 @@
 # Large datasets & local runtime files
 *.csv
+!data/sample_stream.csv
 *.zip
 *.db
 *.sqlite
