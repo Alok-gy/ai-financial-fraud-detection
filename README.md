@@ -3,28 +3,28 @@
 End-to-end machine learning system for real-time credit card fraud detection and anomaly detection using the **Sparkov Credit Card Transactions** dataset (`fraudTrain.csv`, `fraudTest.csv`).
 
 ## Features
-- **Feature Engineering** (`train_models.py`):
+- **Shared Feature Engineering** (`features.py`, used by both `train_models.py` and `app.py`):
   - Transaction amount (`amt`), hour of day, day of week, cardholder age
   - Haversine distance (`distance_km`) between cardholder and merchant
   - Velocity & behavioral features: `mins_since_last_tx` and `amt_vs_avg_ratio`
   - One-hot encoded `category` and `gender`
-- **Dual-Model Scoring**:
+- **Dual-Model Scoring** (`train_models.py`):
   1. **Supervised Fraud Classifier**: `RandomForestClassifier` trained with `RandomUnderSampler(sampling_strategy=0.1)` (`ROC-AUC: 0.9962`, `PR-AUC: 0.8800`, `Recall: 89.93%`)
   2. **Unsupervised Anomaly Detector**: `IsolationForest` trained on normal transactions
 - **Interactive Streamlit Dashboard** (`app.py`):
-  - Single-transaction scoring with human-readable **Risk Explanations**
+  - Single-transaction scoring with rule-based **Risk Explanations**
   - Batch CSV scoring with downloadable results
   - **Live Transaction Stream Simulator** (with real fraud attack injection)
   - Visual Analytics (category & hourly fraud rates, top feature importances, ROC & PR curves)
   - **Analyst Review** tab backed by SQLite (`db.py`)
 - **FastAPI REST Microservice** (`api.py`): Real-time `POST /score` and `GET /health` endpoints with automatic SQLite audit logging.
-- **Docker & Automated Tests**: `Dockerfile` + `pytest` suite (`tests/test_project.py`).
+- **Docker, CI & Automated Tests**: `Dockerfile`, GitHub Actions workflow (`.github/workflows/ci.yml`), and `pytest` + FastAPI `TestClient` suite (`tests/test_project.py`).
 
 ## Setup & Usage
 
 1. **Install dependencies**
    ```powershell
-   pip install -r requirements.txt
+   pip install -r requirements-dev.txt
    ```
 
 2. **Download Dataset** *(not tracked in Git due to size)*

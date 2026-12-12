@@ -1,11 +1,15 @@
-"""Unit and API tests for AI Financial Fraud & Anomaly Detection."""
+"""Unit and HTTP API tests for AI Financial Fraud & Anomaly Detection."""
 
 from pathlib import Path
-from fastapi import HTTPException
+
+import pandas as pd
+from fastapi.testclient import TestClient
 
 import api
 import db
-from train_models import haversine_km
+from features import CATEGORICAL_FEATURES, NUMERIC_FEATURES, engineer_features, haversine_km
+
+client = TestClient(api.app)
 
 
 def test_haversine_same_point():
@@ -15,6 +19,45 @@ def test_haversine_same_point():
 def test_haversine_nyc_to_la():
     dist = haversine_km(40.7128, -74.0060, 34.0522, -118.2437)
     assert 3900 < dist < 4000
+
+
+def test_engineer_features_columns_and_velocity():
+    df = pd.DataFrame(
+        [
+            {
+                "cc_num": 1111,
+                "trans_date_trans_time": "2020-01-01 01:00:00",
+                "dob": "1990-05-10",
+                "amt": 50.0,
+                "lat": 40.7128,
+                "long": -74.0060,
+                "merch_lat": 40.7128,
+                "merch_long": -74.0060,
+                "city_pop": 50000,
+                "category": "grocery_pos",
+                "gender": "F",
+            },
+            {
+                "cc_num": 1111,
+                "trans_date_trans_time": "2020-01-01 01:10:00",
+                "dob": "1990-05-10",
+                "amt": 250.0,
+                "lat": 40.7128,
+                "long": -74.0060,
+                "merch_lat": 40.8000,
+                "merch_long": -74.0060,
+                "city_pop": 50000,
+                "category": "shopping_net",
+                "gender": "F",
+            },
+        ]
+    )
+    feat = engineer_features(df)
+    assert list(feat.columns) == NUMERIC_FEATURES + CATEGORICAL_FEATURES
+    assert feat.loc[0, "mins_since_last_tx"] == 1440.0
+    assert feat.loc[1, "mins_since_last_tx"] == 10.0
+    assert feat.loc[1, "amt_vs_avg_ratio"] > 1.0
+    assert feat.loc[0, "age"] == 30
 
 
 def test_db_logging_and_update(tmp_path, monkeypatch):
@@ -39,36 +82,67 @@ def test_db_logging_and_update(tmp_path, monkeypatch):
 
 
 def test_api_root_and_health():
-    r_root = api.root()
-    assert "docs" in r_root
+    r_root = client.get("/")
+    assert r_root.status_code == 200
+    assert "docs" in r_root.json()
 
-    r_health = api.health()
-    assert r_health["status"] == "ok"
+    r_health = client.get("/health")
+    assert r_health.status_code == 200
+    assert r_health.json()["status"] == "ok"
 
 
-def test_api_score(tmp_path, monkeypatch):
+def test_api_score_http(monkeypatch):
     monkeypatch.setattr(api, "log_transaction", lambda **kwargs: 1)
-    req = api.TransactionRequest(
-        amt=1250.0,
-        hour=2,
-        day_of_week=5,
-        age=34,
-        distance_km=140.0,
-        city_pop=50000,
-        mins_since_last_tx=5.0,
-        amt_vs_avg_ratio=8.5,
-        category="shopping_net",
-        gender="F",
-        threshold=0.5,
-    )
+    payload = {
+        "amt": 1250.0,
+        "hour": 2,
+        "day_of_week": 5,
+        "age": 34,
+        "distance_km": 140.0,
+        "city_pop": 50000,
+        "mins_since_last_tx": 5.0,
+        "amt_vs_avg_ratio": 8.5,
+        "category": "shopping_net",
+        "gender": "F",
+        "threshold": 0.5,
+    }
+    resp = client.post("/score", json=payload)
     if Path("models/fraud_bundle.joblib").exists():
-        data = api.score_transaction(req)
+        assert resp.status_code == 200
+        data = resp.json()
         assert "fraud_probability" in data
         assert data["decision"] in ("APPROVE", "2FA / REVIEW", "BLOCK")
         assert data["transaction_id"] == 1
     else:
-        try:
-            api.score_transaction(req)
-            assert False, "Expected HTTPException when bundle missing"
-        except HTTPException as exc:
-            assert exc.status_code == 503
+        assert resp.status_code == 503
+
+
+def test_api_score_validation_error():
+    resp = client.post(
+        "/score",
+        json={
+            "amt": -10.0,
+            "hour": 25,
+            "day_of_week": 5,
+            "age": 34,
+            "distance_km": 10.0,
+            "category": "shopping_net",
+        },
+    )
+    assert resp.status_code == 422
+
+
+def test_api_score_missing_bundle_returns_503(monkeypatch):
+    monkeypatch.setattr(api, "bundle", None)
+    resp = client.post(
+        "/score",
+        json={
+            "amt": 100.0,
+            "hour": 12,
+            "day_of_week": 1,
+            "age": 30,
+            "distance_km": 5.0,
+            "category": "grocery_pos",
+        },
+    )
+    assert resp.status_code == 503
