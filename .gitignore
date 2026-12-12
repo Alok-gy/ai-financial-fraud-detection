@@ -13,3 +13,8 @@ __pycache__/
 .venv/
 venv/
 .env
+
+# Frontend build & dependencies
+node_modules/
+frontend/dist/
+.vite/

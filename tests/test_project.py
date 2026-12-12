@@ -146,3 +146,28 @@ def test_api_score_missing_bundle_returns_503(monkeypatch):
         },
     )
     assert resp.status_code == 503
+
+
+def test_tx_override_persistence(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "override_test.db")
+    resp = client.post("/api/transactions/tx_abc123/override", json={"status": "Approved"})
+    assert resp.status_code == 200
+    assert resp.json() == {"txHash": "tx_abc123", "status": "Approved", "persisted": True}
+    assert db.get_tx_overrides() == {"tx_abc123": "Approved"}
+
+
+def test_api_dashboard_and_stream(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "dash_test.db")
+    resp = client.get("/api/dashboard?threshold=0.75&range=1H&limit=15")
+    if Path("models/fraud_bundle.joblib").exists() and Path("data/sample_stream.csv").exists():
+        assert resp.status_code == 200
+        data = resp.json()
+        assert "kpis" in data
+        assert len(data["transactions"]) > 0
+        assert len(data["shapSignals"]) > 0
+
+        stream_resp = client.get("/api/stream/next?seq=0&threshold=0.75")
+        assert stream_resp.status_code == 200
+        assert "transaction" in stream_resp.json()
+    else:
+        assert resp.status_code in (404, 503)

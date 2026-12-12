@@ -25,6 +25,15 @@ def _get_conn() -> sqlite3.Connection:
         )
         """
     )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS tx_overrides (
+            tx_hash TEXT PRIMARY KEY,
+            status TEXT NOT NULL,
+            updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
     conn.commit()
     return conn
 
@@ -65,3 +74,24 @@ def update_analyst_label(tx_id: int, label: str) -> None:
             "UPDATE transactions SET analyst_label = ? WHERE id = ?", (label, tx_id)
         )
         conn.commit()
+
+
+def save_tx_override(tx_hash: str, status: str) -> None:
+    with _get_conn() as conn:
+        conn.execute(
+            """
+            INSERT INTO tx_overrides (tx_hash, status, updated_at)
+            VALUES (?, ?, CURRENT_TIMESTAMP)
+            ON CONFLICT(tx_hash) DO UPDATE SET
+                status = excluded.status,
+                updated_at = CURRENT_TIMESTAMP
+            """,
+            (tx_hash, status),
+        )
+        conn.commit()
+
+
+def get_tx_overrides() -> dict[str, str]:
+    with _get_conn() as conn:
+        rows = conn.execute("SELECT tx_hash, status FROM tx_overrides").fetchall()
+        return {str(r["tx_hash"]): str(r["status"]) for r in rows}
