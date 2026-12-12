@@ -31,8 +31,8 @@ pip install -r requirements-dev.txt
 
 ### 2. Run the React + FastAPI Risk Dashboard
 ```powershell
-# Terminal 1: Start the FastAPI backend (port 8001 matches Vite's default proxy)
-uvicorn api:app --reload --port 8001
+# Terminal 1: Start the FastAPI backend (port 8002 matches Vite's default proxy)
+uvicorn api:app --reload --port 8002
 
 # Terminal 2: Install frontend packages (first time) and launch Vite
 cd frontend

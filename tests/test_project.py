@@ -158,15 +158,22 @@ def test_tx_override_persistence(tmp_path, monkeypatch):
 
 def test_api_dashboard_and_stream(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "dash_test.db")
-    resp = client.get("/api/dashboard?threshold=0.75&range=1H&limit=15")
+    resp = client.get("/api/dashboard?model=rf-ensemble-v1&threshold=0.75&range=7D&limit=15")
     if Path("models/fraud_bundle.joblib").exists() and Path("data/sample_stream.csv").exists():
         assert resp.status_code == 200
         data = resp.json()
         assert "kpis" in data
         assert len(data["transactions"]) > 0
         assert len(data["shapSignals"]) > 0
+        assert len(data["rulesSummary"]) == 4
+        assert len(data["entityCluster"]["nodes"]) > 0
+        assert len(data["modelComparison"]) == 2
 
-        stream_resp = client.get("/api/stream/next?seq=0&threshold=0.75")
+        hgb_resp = client.get("/api/dashboard?model=hgb-gradient-v1&threshold=0.75&range=7D&limit=15")
+        assert hgb_resp.status_code == 200
+        assert hgb_resp.json()["model"] == "hgb-gradient-v1"
+
+        stream_resp = client.get("/api/stream/next?seq=0&model=rf-ensemble-v1&threshold=0.75")
         assert stream_resp.status_code == 200
         assert "transaction" in stream_resp.json()
     else:

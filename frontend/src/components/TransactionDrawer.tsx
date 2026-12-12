@@ -1,5 +1,13 @@
-import { CheckCircle2, Cpu, Globe, ShieldAlert, ShieldBan, Smartphone, X } from 'lucide-react'
-import { resolveTransactionStatus } from '../data/mockFraudData'
+import {
+  CheckCircle2,
+  Cpu,
+  MapPin,
+  ShieldAlert,
+  ShieldBan,
+  User,
+  X,
+} from 'lucide-react'
+import { resolveTransactionStatus } from '../data/apiClient'
 import type { ActionStatus, TransactionRecord } from '../types/fraud'
 
 interface TransactionDrawerProps {
@@ -36,7 +44,7 @@ export function TransactionDrawer({
         {/* Header */}
         <div className="flex items-start justify-between border-b border-[#1E232D] p-4 sm:p-5">
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-xs font-medium text-[#38BDF8]">
                 {transaction.id}
               </span>
@@ -50,6 +58,15 @@ export function TransactionDrawer({
                 }`}
               >
                 {currentStatus}
+              </span>
+              <span
+                className={`rounded-full border px-2 py-0.5 font-mono text-[10px] ${
+                  transaction.actualFraud === 1
+                    ? 'border-[#EF4444]/30 bg-[#EF4444]/10 text-[#EF4444]'
+                    : 'border-[#1E232D] bg-[#0C0F14] text-[#9CA3AF]'
+                }`}
+              >
+                Sparkov Label: {transaction.actualFraud === 1 ? 'Fraud (1)' : 'Normal (0)'}
               </span>
             </div>
             <h3 className="mt-1 truncate text-base font-semibold text-[#F3F4F6]">
@@ -80,7 +97,7 @@ export function TransactionDrawer({
                 ${transaction.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
               </div>
               <div className="mt-1 font-mono text-[11px] text-[#9CA3AF]">
-                MCC {transaction.mcc} · {transaction.merchantCategory}
+                {transaction.merchantCategory} ({transaction.amtVsAvgRatio.toFixed(2)}x avg)
               </div>
             </div>
 
@@ -98,16 +115,16 @@ export function TransactionDrawer({
                 {transaction.riskScore.toFixed(2)}
               </div>
               <div className="mt-1 font-mono text-[11px] tabular-nums text-[#9CA3AF]">
-                Block thresh: {threshold.toFixed(2)}
+                IsoForest: {transaction.isAnomaly ? 'Outlier (-1)' : 'Normal (+1)'}
               </div>
             </div>
           </div>
 
-          {/* Telemetry Metadata */}
+          {/* Real Sparkov Cardholder & Geospatial Telemetry */}
           <div className="rounded-md border border-[#1E232D] bg-[#0C0F14] p-3.5">
             <div className="mb-2.5 flex items-center gap-1.5 font-mono text-[11px] font-medium uppercase tracking-wider text-[#9CA3AF]">
               <Cpu className="h-3.5 w-3.5 text-[#38BDF8]" />
-              Device &amp; Network Telemetry
+              Sparkov Transaction Telemetry
             </div>
             <dl className="grid grid-cols-2 gap-y-2.5 gap-x-3 text-xs">
               <div>
@@ -117,41 +134,43 @@ export function TransactionDrawer({
                 </dd>
               </div>
               <div>
-                <dt className="text-[#6B7280]">Card BIN / Last 4</dt>
+                <dt className="text-[#6B7280]">Card Last 4</dt>
                 <dd className="mt-0.5 font-mono text-[11px] tabular-nums text-[#F3F4F6]">
-                  {transaction.binCountry} · •••• {transaction.cardLast4}
+                  •••• {transaction.cardLast4}
                 </dd>
               </div>
               <div>
                 <dt className="flex items-center gap-1 text-[#6B7280]">
-                  <Globe className="h-3 w-3" /> IP / Geolocation
+                  <MapPin className="h-3 w-3" /> Cardholder Location
                 </dt>
                 <dd className="mt-0.5 font-mono text-[11px] text-[#F3F4F6]">
-                  {transaction.ipAddress}
-                  <div className="text-[#9CA3AF]">{transaction.ipGeo}</div>
-                </dd>
-              </div>
-              <div>
-                <dt className="flex items-center gap-1 text-[#6B7280]">
-                  <Smartphone className="h-3 w-3" /> Device ID
-                </dt>
-                <dd className="mt-0.5 font-mono text-[11px] text-[#F3F4F6]">
-                  {transaction.deviceId}
+                  {transaction.cardLocation}
                   <div className="text-[#9CA3AF]">
-                    Age: {transaction.accountAgeDays}d · 1h vel: {transaction.velocity1h}
+                    Pop {transaction.cityPop.toLocaleString()} · {transaction.distanceKm.toFixed(1)} km
+                  </div>
+                </dd>
+              </div>
+              <div>
+                <dt className="flex items-center gap-1 text-[#6B7280]">
+                  <User className="h-3 w-3" /> Cardholder &amp; Velocity
+                </dt>
+                <dd className="mt-0.5 font-mono text-[11px] text-[#F3F4F6]">
+                  Age {transaction.cardholderAge} · {transaction.gender}
+                  <div className="text-[#9CA3AF]">
+                    Last tx: {transaction.minsSinceLastTx.toFixed(0)}m ago
                   </div>
                 </dd>
               </div>
             </dl>
           </div>
 
-          {/* Full SHAP Feature Attribution */}
+          {/* Model Feature Attribution */}
           <div className="rounded-md border border-[#1E232D] bg-[#0C0F14] p-3.5">
             <div className="mb-3 flex items-center justify-between">
               <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-[#9CA3AF]">
-                Full SHAP Feature Attribution
+                Model Feature Attribution
               </span>
-              <span className="font-mono text-[10px] text-[#6B7280]">Δ probability</span>
+              <span className="font-mono text-[10px] text-[#6B7280]">Δ risk contribution</span>
             </div>
 
             <div className="space-y-3">
@@ -170,7 +189,7 @@ export function TransactionDrawer({
                         }`}
                       >
                         {isRisk ? '+' : ''}
-                        {item.impact.toFixed(2)}
+                        {item.impact.toFixed(3)}
                       </span>
                     </div>
                     <div className="mt-1 flex items-center justify-between gap-2">
@@ -196,10 +215,10 @@ export function TransactionDrawer({
         {/* Quick Decision Override Footer */}
         <div className="border-t border-[#1E232D] bg-[#0C0F14] p-4">
           <div className="mb-2 flex items-center justify-between text-[11px] text-[#6B7280]">
-            <span>Analyst Decision Override</span>
+            <span>Analyst Decision Override (SQLite)</span>
             {transaction.manualOverride && (
               <span className="font-mono text-[#38BDF8]">
-                Override: {transaction.manualOverride}
+                Saved: {transaction.manualOverride}
               </span>
             )}
           </div>

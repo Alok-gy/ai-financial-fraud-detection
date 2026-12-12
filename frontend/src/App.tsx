@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { AlertTriangle } from 'lucide-react'
 import { KpiRow } from './components/KpiRow'
 import {
   EntityGraphView,
@@ -15,15 +16,8 @@ import {
   fetchDashboardData,
   fetchNextStreamTx,
   persistTransactionOverride,
-} from './data/apiClient'
-import {
-  createLiveTransaction,
-  getKpiMetrics,
-  getShapSignalSummary,
-  getVolumeSeries,
-  INITIAL_TRANSACTIONS,
   resolveTransactionStatus,
-} from './data/mockFraudData'
+} from './data/apiClient'
 import type {
   ActionStatus,
   DashboardApiResponse,
@@ -38,15 +32,15 @@ export function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
-  const [model, setModel] = useState<ModelEndpoint>('fraud-ensemble-v3.2')
+  const [model, setModel] = useState<ModelEndpoint>('rf-ensemble-v1')
   const [threshold, setThreshold] = useState(0.75)
   const [liveStream, setLiveStream] = useState(true)
-  const [timeRange, setTimeRange] = useState<TimeRange>('1H')
+  const [timeRange, setTimeRange] = useState<TimeRange>('7D')
   const [isLoading, setIsLoading] = useState(true)
 
-  const [apiConnected, setApiConnected] = useState(false)
+  const [apiError, setApiError] = useState<string | null>(null)
   const [apiSnapshot, setApiSnapshot] = useState<DashboardApiResponse | null>(null)
-  const [transactions, setTransactions] = useState<TransactionRecord[]>(INITIAL_TRANSACTIONS)
+  const [transactions, setTransactions] = useState<TransactionRecord[]>([])
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<'All' | ActionStatus>('All')
   const [onlyAboveThreshold, setOnlyAboveThreshold] = useState(false)
@@ -54,37 +48,26 @@ export function App() {
 
   const streamSeqRef = useRef(0)
 
-  // Load real Sparkov predictions, metrics, and persisted overrides from FastAPI
+  // Fetch real Sparkov predictions, metrics, curves, rules, and cluster data from FastAPI
   useEffect(() => {
     const controller = new AbortController()
     let active = true
     setIsLoading(true)
 
-    fetchDashboardData(threshold, timeRange, controller.signal)
+    fetchDashboardData(model, threshold, timeRange, controller.signal)
       .then((data) => {
         if (!active) return
-        setApiConnected(true)
+        setApiError(null)
         setApiSnapshot(data)
-        setTransactions((prev) => {
-          // Preserve already-streamed unique rows on threshold adjustment while updating overrides
-          const byHash = new Map<string, TransactionRecord>()
-          for (const tx of data.transactions) {
-            byHash.set(tx.fullHash, tx)
-          }
-          for (const tx of prev) {
-            if (!byHash.has(tx.fullHash) && prev !== INITIAL_TRANSACTIONS) {
-              byHash.set(tx.fullHash, tx)
-            }
-          }
-          return Array.from(byHash.values()).slice(0, 30)
-        })
+        setTransactions(data.transactions)
         setIsLoading(false)
       })
       .catch((err: unknown) => {
         if (!active) return
         if (err instanceof DOMException && err.name === 'AbortError') return
-        setApiConnected(false)
-        setApiSnapshot(null)
+        setApiError(
+          err instanceof Error ? err.message : 'Unable to reach FastAPI scoring server'
+        )
         setIsLoading(false)
       })
 
@@ -92,30 +75,25 @@ export function App() {
       active = false
       controller.abort()
     }
-  }, [threshold, timeRange, model])
+  }, [model, threshold, timeRange])
 
-  // Live stream polling: uses real FastAPI /api/stream/next when connected, mock fallback otherwise
+  // Real live stream polling from /api/stream/next
   useEffect(() => {
-    if (!liveStream) return
+    if (!liveStream || apiError) return
     const timer = window.setInterval(async () => {
       const seq = streamSeqRef.current++
-      if (apiConnected) {
-        try {
-          const realTx = await fetchNextStreamTx(seq, threshold)
-          setTransactions((prev) => {
-            const deduped = prev.filter((item) => item.fullHash !== realTx.fullHash)
-            return [realTx, ...deduped].slice(0, 30)
-          })
-          return
-        } catch {
-          // Fall back cleanly if backend stops mid-session
-        }
+      try {
+        const realTx = await fetchNextStreamTx(seq, model, threshold)
+        setTransactions((prev) => {
+          const deduped = prev.filter((item) => item.fullHash !== realTx.fullHash)
+          return [realTx, ...deduped].slice(0, 30)
+        })
+      } catch {
+        // Ignore transient network hiccup during stream poll
       }
-      const nextTx = createLiveTransaction(seq + 1)
-      setTransactions((prev) => [nextTx, ...prev].slice(0, 30))
     }, 3200)
     return () => window.clearInterval(timer)
-  }, [liveStream, apiConnected, threshold])
+  }, [liveStream, apiError, model, threshold])
 
   const { blockedCount, flaggedCount } = useMemo(() => {
     let blocked = 0
@@ -128,27 +106,6 @@ export function App() {
     return { blockedCount: blocked, flaggedCount: flagged }
   }, [transactions, threshold])
 
-  const kpiMetrics = useMemo(() => {
-    if (apiConnected && apiSnapshot && model === 'fraud-ensemble-v3.2') {
-      return apiSnapshot.kpis
-    }
-    return getKpiMetrics(model, timeRange, threshold, blockedCount, transactions.length)
-  }, [apiConnected, apiSnapshot, model, timeRange, threshold, blockedCount, transactions.length])
-
-  const volumeSeries = useMemo(() => {
-    if (apiConnected && apiSnapshot && model === 'fraud-ensemble-v3.2') {
-      return apiSnapshot.volumeSeries
-    }
-    return getVolumeSeries(model, timeRange, threshold)
-  }, [apiConnected, apiSnapshot, model, timeRange, threshold])
-
-  const shapSignals = useMemo(() => {
-    if (apiConnected && apiSnapshot && model === 'fraud-ensemble-v3.2') {
-      return apiSnapshot.shapSignals
-    }
-    return getShapSignalSummary(model)
-  }, [apiConnected, apiSnapshot, model])
-
   const selectedTransaction = useMemo(
     () => transactions.find((tx) => tx.fullHash === selectedTxHash) ?? null,
     [transactions, selectedTxHash]
@@ -158,11 +115,9 @@ export function App() {
     setTransactions((prev) =>
       prev.map((tx) => (tx.fullHash === fullHash ? { ...tx, manualOverride: status } : tx))
     )
-    if (apiConnected) {
-      persistTransactionOverride(fullHash, status).catch(() => {
-        // Optimistic UI already updated; ignore transient network error
-      })
-    }
+    persistTransactionOverride(fullHash, status).catch(() => {
+      // Ignore transient network error
+    })
   }
 
   const queueTransactions = useMemo(() => {
@@ -172,6 +127,21 @@ export function App() {
       return status === 'Blocked' || status === '2FA Challenged'
     })
   }, [activeSection, transactions, threshold])
+
+  const emptyKpis = {
+    fraudPreventedUsd: 0,
+    fraudPreventedDelta: '0%',
+    fraudPreventedSpark: [{ v: 0 }],
+    falsePositiveRate: 0,
+    falsePositiveDelta: '0%',
+    falsePositiveSpark: [{ v: 0 }],
+    prAuc: 0,
+    prAucDelta: '0',
+    prAucSpark: [{ v: 0 }],
+    p99LatencyMs: 0,
+    p99LatencyDelta: '-',
+    p99LatencySpark: [{ v: 0 }],
+  }
 
   return (
     <div className="flex min-h-screen bg-[#090B0E] text-[#F3F4F6]">
@@ -209,42 +179,60 @@ export function App() {
                 {activeSection === 'flagged-queue' && 'Flagged Triage Queue'}
                 {activeSection === 'model-performance' && 'Model Evaluation & Calibration'}
                 {activeSection === 'rules-thresholds' && 'Policy Rules & Thresholds'}
-                {activeSection === 'entity-graph' && 'Fraud Ring Entity Graph'}
+                {activeSection === 'entity-graph' && 'Fraud Category Cluster Graph'}
               </h1>
               <p className="text-xs text-[#6B7280]">
-                Real-time authorization scoring, anomaly telemetry, and feature attribution
+                Real-time Sparkov scoring, IsolationForest anomaly detection, and model feature attribution
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums text-[#6B7280]">
               <span
                 className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 ${
-                  apiConnected
+                  !apiError && apiSnapshot
                     ? 'border-[#10B981]/35 bg-[#10B981]/10 text-[#10B981]'
-                    : 'border-[#F59E0B]/35 bg-[#F59E0B]/10 text-[#F59E0B]'
+                    : 'border-[#EF4444]/35 bg-[#EF4444]/10 text-[#EF4444]'
                 }`}
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-current" />
-                {apiConnected ? 'Sparkov API Connected' : 'Local Sample Fallback'}
+                {!apiError && apiSnapshot ? 'Sparkov API Connected' : 'API Offline'}
               </span>
               <span>
-                Window: <span className="text-[#9CA3AF]">{timeRange}</span> · Endpoint:{' '}
+                Window: <span className="text-[#9CA3AF]">{timeRange}</span> · Model:{' '}
                 <span className="text-[#38BDF8]">{model}</span>
               </span>
             </div>
           </div>
 
+          {apiError && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#EF4444]/35 bg-[#EF4444]/10 px-4 py-3 text-xs text-[#F3F4F6]">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-[#EF4444]" />
+                <span>
+                  Backend scoring API unreachable ({apiError}). Start it with{' '}
+                  <code className="rounded bg-[#0C0F14] px-1.5 py-0.5 font-mono text-[#38BDF8]">
+                    uvicorn api:app --reload --port 8002
+                  </code>
+                </span>
+              </div>
+            </div>
+          )}
+
           {activeSection === 'live-monitor' && (
             <>
-              <KpiRow metrics={kpiMetrics} loading={isLoading} />
+              <KpiRow metrics={apiSnapshot?.kpis ?? emptyKpis} loading={isLoading} />
 
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
                 <VolumeAnomalyChart
-                  data={volumeSeries}
+                  data={apiSnapshot?.volumeSeries ?? []}
                   timeRange={timeRange}
                   threshold={threshold}
                   loading={isLoading}
                 />
-                <ShapBreakdownCard signals={shapSignals} model={model} loading={isLoading} />
+                <ShapBreakdownCard
+                  signals={apiSnapshot?.shapSignals ?? []}
+                  model={model}
+                  loading={isLoading}
+                />
               </div>
 
               <TransactionTable
@@ -283,14 +271,21 @@ export function App() {
           {activeSection === 'model-performance' && (
             <ModelPerformanceView
               model={model}
-              prCurve={apiSnapshot?.prCurve}
-              modelSummary={apiSnapshot?.modelSummary}
+              prCurves={apiSnapshot?.prCurves}
+              modelComparison={apiSnapshot?.modelComparison}
             />
           )}
 
-          {activeSection === 'rules-thresholds' && <RulesThresholdsView threshold={threshold} />}
+          {activeSection === 'rules-thresholds' && (
+            <RulesThresholdsView
+              threshold={threshold}
+              rulesSummary={apiSnapshot?.rulesSummary ?? []}
+            />
+          )}
 
-          {activeSection === 'entity-graph' && <EntityGraphView />}
+          {activeSection === 'entity-graph' && (
+            <EntityGraphView entityCluster={apiSnapshot?.entityCluster} />
+          )}
         </main>
       </div>
 

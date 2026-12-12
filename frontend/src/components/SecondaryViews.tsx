@@ -7,35 +7,34 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import type { ModelEndpoint, ModelSummary, PrCurvePoint } from '../types/fraud'
-
-const PR_CURVE_DATA = [
-  { recall: 0.1, ensemble: 0.992, gnn: 0.995 },
-  { recall: 0.3, ensemble: 0.981, gnn: 0.986 },
-  { recall: 0.5, ensemble: 0.964, gnn: 0.971 },
-  { recall: 0.7, ensemble: 0.938, gnn: 0.946 },
-  { recall: 0.85, ensemble: 0.892, gnn: 0.904 },
-  { recall: 0.92, ensemble: 0.815, gnn: 0.834 },
-  { recall: 0.97, ensemble: 0.642, gnn: 0.678 },
-]
+import type {
+  EntityClusterData,
+  ModelComparisonItem,
+  ModelEndpoint,
+  PrCurvePoint,
+  RuleSummaryItem,
+} from '../types/fraud'
 
 export function ModelPerformanceView({
   model,
-  prCurve,
-  modelSummary,
+  prCurves,
+  modelComparison,
 }: {
   model: ModelEndpoint
-  prCurve?: PrCurvePoint[]
-  modelSummary?: ModelSummary | null
+  prCurves?: { rf: PrCurvePoint[]; hgb: PrCurvePoint[] }
+  modelComparison?: ModelComparisonItem[]
 }) {
-  const chartData =
-    prCurve && prCurve.length > 0
-      ? prCurve.map((p) => ({
-          recall: p.recall,
-          ensemble: p.precision,
-          gnn: Math.min(1, Number((p.precision + 0.012).toFixed(3))),
-        }))
-      : PR_CURVE_DATA
+  const rfCurve = prCurves?.rf ?? []
+  const hgbCurve = prCurves?.hgb ?? []
+  const len = Math.max(rfCurve.length, hgbCurve.length)
+
+  const chartData = Array.from({ length: len }, (_, i) => ({
+    recall: rfCurve[i]?.recall ?? hgbCurve[i]?.recall ?? 0,
+    rf: rfCurve[i]?.precision ?? null,
+    hgb: hgbCurve[i]?.precision ?? null,
+  }))
+
+  const activeSummary = modelComparison?.find((m) => m.id === model)
 
   return (
     <div className="space-y-4">
@@ -44,23 +43,23 @@ export function ModelPerformanceView({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-medium text-[#F3F4F6]">
-                Precision-Recall Tradeoff Curve
+                Precision-Recall Tradeoff Curve (fraudTest.csv)
               </h2>
               <p className="mt-0.5 font-mono text-xs text-[#6B7280]">
                 Active endpoint: {model}
-                {modelSummary
-                  ? ` · ${modelSummary.testSize.toLocaleString()} test rows (${modelSummary.fraudCount.toLocaleString()} frauds)`
+                {activeSummary
+                  ? ` · ${activeSummary.testSize.toLocaleString()} test rows (${activeSummary.fraudCount.toLocaleString()} frauds)`
                   : ''}
               </p>
             </div>
             <div className="flex items-center gap-3 font-mono text-[11px] text-[#9CA3AF]">
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-2 w-2 rounded-full bg-[#38BDF8]" />
-                fraud-ensemble-v3.2
+                rf-ensemble-v1
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-2 w-2 rounded-full bg-[#10B981]" />
-                gnn-ring-detector-v1.4
+                hgb-gradient-v1
               </span>
             </div>
           </div>
@@ -71,6 +70,7 @@ export function ModelPerformanceView({
                 <CartesianGrid stroke="#1E232D" strokeDasharray="3 3" />
                 <XAxis
                   dataKey="recall"
+                  minTickGap={24}
                   tick={{ fill: '#6B7280', fontSize: 11, fontFamily: 'JetBrains Mono' }}
                   axisLine={{ stroke: '#1E232D' }}
                   tickLine={false}
@@ -92,7 +92,8 @@ export function ModelPerformanceView({
                 />
                 <Line
                   type="monotone"
-                  dataKey="ensemble"
+                  dataKey="rf"
+                  name="RandomForest"
                   stroke="#38BDF8"
                   strokeWidth={2}
                   dot={false}
@@ -100,7 +101,8 @@ export function ModelPerformanceView({
                 />
                 <Line
                   type="monotone"
-                  dataKey="gnn"
+                  dataKey="hgb"
+                  name="HistGradientBoosting"
                   stroke="#10B981"
                   strokeWidth={2}
                   dot={false}
@@ -112,43 +114,31 @@ export function ModelPerformanceView({
         </div>
 
         <div className="rounded-lg border border-[#1E232D] bg-[#11141A] p-4 sm:p-5">
-          <h2 className="text-sm font-medium text-[#F3F4F6]">Benchmark Comparison</h2>
+          <h2 className="text-sm font-medium text-[#F3F4F6]">Sparkov Test Benchmarks</h2>
           <div className="mt-4 space-y-3 text-xs">
-            {[
-              {
-                name: 'fraud-ensemble-v3.2',
-                prAuc: modelSummary ? modelSummary.prAuc.toFixed(3) : '0.880',
-                rocAuc: modelSummary ? modelSummary.rocAuc.toFixed(3) : '0.996',
-                recall: modelSummary ? `${(modelSummary.recall * 100).toFixed(1)}%` : '89.9%',
-              },
-              {
-                name: 'gnn-ring-detector-v1.4',
-                prAuc: '0.948',
-                rocAuc: '0.997',
-                recall: '91.4%',
-              },
-            ].map((row) => (
+            {(modelComparison ?? []).map((row) => (
               <div
-                key={row.name}
+                key={row.id}
                 className={`rounded-md border p-3 ${
-                  row.name === model
+                  row.id === model
                     ? 'border-[#38BDF8]/40 bg-[#161B23]'
                     : 'border-[#1E232D] bg-[#0C0F14]'
                 }`}
               >
-                <div className="font-mono font-medium text-[#F3F4F6]">{row.name}</div>
-                <div className="mt-2 grid grid-cols-3 gap-2 font-mono tabular-nums text-[11px]">
+                <div className="font-mono font-medium text-[#F3F4F6]">{row.id}</div>
+                <div className="mt-0.5 text-[11px] text-[#6B7280]">{row.name}</div>
+                <div className="mt-2.5 grid grid-cols-3 gap-2 font-mono tabular-nums text-[11px]">
                   <div>
                     <div className="text-[#6B7280]">PR-AUC</div>
-                    <div className="text-[#10B981]">{row.prAuc}</div>
+                    <div className="text-[#10B981]">{row.prAuc.toFixed(3)}</div>
                   </div>
                   <div>
                     <div className="text-[#6B7280]">ROC-AUC</div>
-                    <div className="text-[#F3F4F6]">{row.rocAuc}</div>
+                    <div className="text-[#F3F4F6]">{row.rocAuc.toFixed(3)}</div>
                   </div>
                   <div>
                     <div className="text-[#6B7280]">Recall</div>
-                    <div className="text-[#F59E0B]">{row.recall}</div>
+                    <div className="text-[#F59E0B]">{(row.recall * 100).toFixed(1)}%</div>
                   </div>
                 </div>
               </div>
@@ -160,47 +150,22 @@ export function ModelPerformanceView({
   )
 }
 
-export function RulesThresholdsView({ threshold }: { threshold: number }) {
-  const reviewFloor = Math.max(0.42, Number((threshold - 0.18).toFixed(2)))
-  const rules = [
-    {
-      id: 'R-101',
-      name: 'Auto-Block High Risk Score',
-      condition: `risk_score >= ${threshold.toFixed(2)}`,
-      action: 'Blocked',
-      hits1h: 42,
-    },
-    {
-      id: 'R-102',
-      name: 'Step-Up 3DS / 2FA Band',
-      condition: `${reviewFloor.toFixed(2)} <= risk_score < ${threshold.toFixed(2)}`,
-      action: '2FA Challenged',
-      hits1h: 118,
-    },
-    {
-      id: 'R-204',
-      name: 'Impossible Travel + Emulator',
-      condition: 'geo_kmh > 900 && device_mismatch == true',
-      action: 'Blocked',
-      hits1h: 19,
-    },
-    {
-      id: 'R-309',
-      name: 'Trusted Device Low-Value Fastpath',
-      condition: `risk_score < ${reviewFloor.toFixed(2)} && account_age > 180d`,
-      action: 'Approved',
-      hits1h: 5820,
-    },
-  ]
-
+export function RulesThresholdsView({
+  threshold,
+  rulesSummary,
+}: {
+  threshold: number
+  rulesSummary: RuleSummaryItem[]
+}) {
   return (
     <div className="rounded-lg border border-[#1E232D] bg-[#11141A] p-4 sm:p-5">
       <h2 className="text-sm font-medium text-[#F3F4F6]">Active Decision Policy Rules</h2>
       <p className="mt-0.5 text-xs text-[#6B7280]">
-        Policy bands dynamically track the header risk slider ({threshold.toFixed(2)}).
+        Live hit counts across scored Sparkov transactions at block threshold{' '}
+        <span className="font-mono text-[#F59E0B]">{threshold.toFixed(2)}</span>.
       </p>
       <div className="mt-4 space-y-2.5">
-        {rules.map((rule) => (
+        {rulesSummary.map((rule) => (
           <div
             key={rule.id}
             className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[#1E232D] bg-[#0C0F14] p-3"
@@ -214,7 +179,7 @@ export function RulesThresholdsView({ threshold }: { threshold: number }) {
             </div>
             <div className="flex items-center gap-3">
               <span className="font-mono text-xs tabular-nums text-[#6B7280]">
-                {rule.hits1h.toLocaleString()} hits/1h
+                {rule.hits.toLocaleString()} Sparkov txns
               </span>
               <span
                 className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
@@ -235,65 +200,110 @@ export function RulesThresholdsView({ threshold }: { threshold: number }) {
   )
 }
 
-export function EntityGraphView() {
+export function EntityGraphView({ entityCluster }: { entityCluster?: EntityClusterData | null }) {
+  if (!entityCluster) return null
+
+  const positions = [
+    { x: 125, y: 55 },
+    { x: 125, y: 185 },
+    { x: 515, y: 55 },
+    { x: 515, y: 185 },
+  ]
+
   return (
     <div className="rounded-lg border border-[#1E232D] bg-[#11141A] p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-sm font-medium text-[#F3F4F6]">
-            Coordinated Fraud Ring Entity Cluster
+            {entityCluster.clusterName}
           </h2>
           <p className="mt-0.5 font-mono text-xs text-[#6B7280]">
-            Cluster #RING-449 · 4 cards sharing emulator fingerprint dev_e891a20c
+            Real Sparkov high-risk category cluster · {entityCluster.totalInCluster} transactions in stream
           </p>
         </div>
-        <span className="rounded-full border border-[#EF4444]/35 bg-[#EF4444]/12 px-2.5 py-0.5 font-mono text-[11px] text-[#EF4444]">
-          Ring Risk 0.94
+        <span className="rounded-full border border-[#EF4444]/35 bg-[#EF4444]/12 px-2.5 py-0.5 font-mono text-[11px] tabular-nums text-[#EF4444]">
+          Avg Risk {entityCluster.avgRiskScore.toFixed(2)}
         </span>
       </div>
 
       <div className="mt-4 overflow-x-auto rounded-md border border-[#1E232D] bg-[#0C0F14] p-4">
         <svg viewBox="0 0 640 240" className="h-[220px] w-full min-w-[460px]">
-          <line x1="320" y1="120" x2="120" y2="55" stroke="#2A3140" strokeWidth="1.5" />
-          <line x1="320" y1="120" x2="120" y2="185" stroke="#2A3140" strokeWidth="1.5" />
-          <line x1="320" y1="120" x2="520" y2="55" stroke="#2A3140" strokeWidth="1.5" />
-          <line x1="320" y1="120" x2="520" y2="185" stroke="#2A3140" strokeWidth="1.5" />
+          {entityCluster.nodes.slice(0, 4).map((node, i) => {
+            const pos = positions[i]
+            const stroke =
+              node.riskScore >= 0.75
+                ? '#EF4444'
+                : node.riskScore >= 0.5
+                ? '#F59E0B'
+                : '#10B981'
+            return (
+              <g key={node.txHash}>
+                <line x1="320" y1="120" x2={pos.x} y2={pos.y} stroke="#2A3140" strokeWidth="1.5" />
+                <rect
+                  x={pos.x - 86}
+                  y={pos.y - 24}
+                  width="172"
+                  height="48"
+                  rx="6"
+                  fill="#11141A"
+                  stroke={stroke}
+                  strokeWidth="1"
+                />
+                <text
+                  x={pos.x}
+                  y={pos.y - 4}
+                  textAnchor="middle"
+                  fill="#F3F4F6"
+                  fontSize="10.5"
+                  fontFamily="JetBrains Mono"
+                >
+                  •••• {node.cardLast4} · ${node.amount.toFixed(0)}
+                </text>
+                <text
+                  x={pos.x}
+                  y={pos.y + 12}
+                  textAnchor="middle"
+                  fill={stroke}
+                  fontSize="9.5"
+                  fontFamily="JetBrains Mono"
+                >
+                  {node.merchant.slice(0, 18)} ({node.riskScore.toFixed(2)})
+                </text>
+              </g>
+            )
+          })}
 
-          {/* Central Shared Device Node */}
-          <rect x="242" y="96" width="156" height="48" rx="6" fill="#161B23" stroke="#EF4444" strokeWidth="1.5" />
-          <text x="320" y="117" textAnchor="middle" fill="#F3F4F6" fontSize="11" fontFamily="JetBrains Mono">
-            dev_e891a20c
+          {/* Central High-Risk Category Hub */}
+          <rect
+            x="236"
+            y="94"
+            width="168"
+            height="52"
+            rx="6"
+            fill="#161B23"
+            stroke="#38BDF8"
+            strokeWidth="1.5"
+          />
+          <text
+            x="320"
+            y="116"
+            textAnchor="middle"
+            fill="#F3F4F6"
+            fontSize="11"
+            fontFamily="JetBrains Mono"
+          >
+            {entityCluster.rawCategory}
           </text>
-          <text x="320" y="133" textAnchor="middle" fill="#EF4444" fontSize="10" fontFamily="JetBrains Mono">
-            Shared Emulator
+          <text
+            x="320"
+            y="133"
+            textAnchor="middle"
+            fill="#38BDF8"
+            fontSize="10"
+            fontFamily="JetBrains Mono"
+          >
+            {entityCluster.totalInCluster} Sparkov txns
           </text>
-
-          {/* Linked Entities */}
-          {[
-            { x: 120, y: 55, label: 'PAN •••• 4829', sub: 'Blocked 0.96', color: '#EF4444' },
-            { x: 120, y: 185, label: '185.220.101.44', sub: 'TOR Exit DE', color: '#F59E0B' },
-            { x: 520, y: 55, label: 'PAN •••• 9012', sub: 'Blocked 0.91', color: '#EF4444' },
-            { x: 520, y: 185, label: 'BitVault Prime', sub: 'MCC 6051', color: '#38BDF8' },
-          ].map((node) => (
-            <g key={node.label}>
-              <rect
-                x={node.x - 74}
-                y={node.y - 22}
-                width="148"
-                height="44"
-                rx="6"
-                fill="#11141A"
-                stroke={node.color}
-                strokeWidth="1"
-              />
-              <text x={node.x} y={node.y - 3} textAnchor="middle" fill="#F3F4F6" fontSize="11" fontFamily="JetBrains Mono">
-                {node.label}
-              </text>
-              <text x={node.x} y={node.y + 13} textAnchor="middle" fill={node.color} fontSize="10" fontFamily="JetBrains Mono">
-                {node.sub}
-              </text>
-            </g>
-          ))}
         </svg>
       </div>
     </div>

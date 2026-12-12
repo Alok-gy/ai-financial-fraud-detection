@@ -1,4 +1,4 @@
-export type ModelEndpoint = 'fraud-ensemble-v3.2' | 'gnn-ring-detector-v1.4'
+export type ModelEndpoint = 'rf-ensemble-v1' | 'hgb-gradient-v1'
 
 export type TimeRange = '15M' | '1H' | '24H' | '7D'
 
@@ -14,7 +14,7 @@ export type ActionStatus = 'Blocked' | '2FA Challenged' | 'Approved'
 export interface ShapContribution {
   feature: string
   value: string
-  impact: number // positive increases fraud risk, negative decreases risk
+  impact: number
 }
 
 export interface TransactionRecord {
@@ -25,18 +25,22 @@ export interface TransactionRecord {
   currency: string
   merchant: string
   merchantCategory: string
-  mcc: string
+  rawCategory: string
   riskScore: number
+  isAnomaly: boolean
+  anomalyScore: number
   topShapReason: string
   topShapDelta: number
   manualOverride?: ActionStatus
   cardLast4: string
-  binCountry: string
-  ipAddress: string
-  ipGeo: string
-  deviceId: string
-  accountAgeDays: number
-  velocity1h: number
+  cardLocation: string
+  distanceKm: number
+  cityPop: number
+  cardholderAge: number
+  gender: string
+  minsSinceLastTx: number
+  amtVsAvgRatio: number
+  actualFraud: number
   shapBreakdown: ShapContribution[]
 }
 
@@ -45,7 +49,7 @@ export interface TimeSeriesPoint {
   volume: number
   flagged: number
   isAnomaly?: boolean
-  anomalyNote?: string
+  anomalyNote?: string | null
 }
 
 export interface ShapSignalSummary {
@@ -76,23 +80,56 @@ export interface PrCurvePoint {
   precision: number
 }
 
-export interface ModelSummary {
+export interface ModelComparisonItem {
+  id: ModelEndpoint
+  name: string
+  prAuc: number
+  rocAuc: number
+  recall: number
+  precision: number
+  f1: number
   testSize: number
   fraudCount: number
-  precision: number
-  recall: number
-  f1: number
-  rocAuc: number
-  prAuc: number
+}
+
+export interface RuleSummaryItem {
+  id: string
+  name: string
+  condition: string
+  action: ActionStatus
+  hits: number
+}
+
+export interface EntityClusterNode {
+  txHash: string
+  cardLast4: string
+  merchant: string
+  location: string
+  amount: number
+  riskScore: number
+}
+
+export interface EntityClusterData {
+  clusterName: string
+  rawCategory: string
+  totalInCluster: number
+  avgRiskScore: number
+  nodes: EntityClusterNode[]
 }
 
 export interface DashboardApiResponse {
   source: string
+  model: ModelEndpoint
   timeRange: TimeRange
   kpis: KpiMetrics
   volumeSeries: TimeSeriesPoint[]
   shapSignals: ShapSignalSummary[]
-  prCurve: PrCurvePoint[]
-  modelSummary: ModelSummary
+  prCurves: {
+    rf: PrCurvePoint[]
+    hgb: PrCurvePoint[]
+  }
+  modelComparison: ModelComparisonItem[]
+  rulesSummary: RuleSummaryItem[]
+  entityCluster: EntityClusterData
   transactions: TransactionRecord[]
 }

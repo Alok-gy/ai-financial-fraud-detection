@@ -1,5 +1,5 @@
 import { ChevronRight, Search, SlidersHorizontal } from 'lucide-react'
-import { resolveTransactionStatus } from '../data/mockFraudData'
+import { resolveTransactionStatus } from '../data/apiClient'
 import type { ActionStatus, TransactionRecord } from '../types/fraud'
 
 interface TransactionTableProps {
@@ -81,8 +81,8 @@ export function TransactionTable({
         tx.merchant.toLowerCase().includes(q) ||
         tx.merchantCategory.toLowerCase().includes(q) ||
         tx.topShapReason.toLowerCase().includes(q) ||
-        tx.ipAddress.toLowerCase().includes(q) ||
-        tx.deviceId.toLowerCase().includes(q)
+        tx.cardLocation.toLowerCase().includes(q) ||
+        tx.cardLast4.includes(q)
       if (!matches) return false
     }
     return true
