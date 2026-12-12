@@ -66,7 +66,7 @@ export function TransactionDrawer({
                     : 'border-[#1E232D] bg-[#0C0F14] text-[#9CA3AF]'
                 }`}
               >
-                Sparkov Label: {transaction.actualFraud === 1 ? 'Fraud (1)' : 'Normal (0)'}
+                Actual Label: {transaction.actualFraud === 1 ? 'Confirmed Fraud' : 'Legitimate'}
               </span>
             </div>
             <h3 className="mt-1 truncate text-base font-semibold text-[#F3F4F6]">
@@ -115,7 +115,7 @@ export function TransactionDrawer({
                 {transaction.riskScore.toFixed(2)}
               </div>
               <div className="mt-1 font-mono text-[11px] tabular-nums text-[#9CA3AF]">
-                IsoForest: {transaction.isAnomaly ? 'Outlier (-1)' : 'Normal (+1)'}
+                Pattern: {transaction.isAnomaly ? 'Unusual Outlier' : 'Normal Pattern'}
               </div>
             </div>
           </div>
@@ -124,7 +124,7 @@ export function TransactionDrawer({
           <div className="rounded-md border border-[#1E232D] bg-[#0C0F14] p-3.5">
             <div className="mb-2.5 flex items-center gap-1.5 font-mono text-[11px] font-medium uppercase tracking-wider text-[#9CA3AF]">
               <Cpu className="h-3.5 w-3.5 text-[#38BDF8]" />
-              Sparkov Transaction Telemetry
+              Transaction Details
             </div>
             <dl className="grid grid-cols-2 gap-y-2.5 gap-x-3 text-xs">
               <div>
@@ -168,9 +168,9 @@ export function TransactionDrawer({
           <div className="rounded-md border border-[#1E232D] bg-[#0C0F14] p-3.5">
             <div className="mb-3 flex items-center justify-between">
               <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-[#9CA3AF]">
-                Model Feature Attribution
+                Why the AI Scored This Way
               </span>
-              <span className="font-mono text-[10px] text-[#6B7280]">Δ risk contribution</span>
+              <span className="font-mono text-[10px] text-[#6B7280]">risk impact</span>
             </div>
 
             <div className="space-y-3">

@@ -194,11 +194,13 @@ export function App() {
                 }`}
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-current" />
-                {!apiError && apiSnapshot ? 'Sparkov API Connected' : 'API Offline'}
+                {!apiError && apiSnapshot ? 'Live AI Connected' : 'API Offline'}
               </span>
               <span>
                 Window: <span className="text-[#9CA3AF]">{timeRange}</span> · Model:{' '}
-                <span className="text-[#38BDF8]">{model}</span>
+                <span className="text-[#38BDF8]">
+                  {model === 'rf-ensemble-v1' ? 'Random Forest' : 'Gradient Boosting'}
+                </span>
               </span>
             </div>
           </div>

@@ -54,7 +54,7 @@ export function KpiRow({ metrics, loading }: KpiRowProps) {
     },
     {
       id: 'fpr',
-      label: 'False Positive Rate (%)',
+      label: 'False Alarm Rate (%)',
       value: `${metrics.falsePositiveRate.toFixed(2)}%`,
       delta: metrics.falsePositiveDelta,
       positiveIsGood: false,
@@ -64,7 +64,7 @@ export function KpiRow({ metrics, loading }: KpiRowProps) {
     },
     {
       id: 'pr-auc',
-      label: 'Precision-Recall AUC',
+      label: 'Fraud Accuracy (PR-AUC)',
       value: metrics.prAuc.toFixed(3),
       delta: metrics.prAucDelta,
       positiveIsGood: true,
@@ -74,7 +74,7 @@ export function KpiRow({ metrics, loading }: KpiRowProps) {
     },
     {
       id: 'p99-latency',
-      label: 'P99 Scoring Latency (ms)',
+      label: 'AI Response Speed (ms)',
       value: `${metrics.p99LatencyMs} ms`,
       delta: metrics.p99LatencyDelta,
       positiveIsGood: false,

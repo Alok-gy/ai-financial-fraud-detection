@@ -55,8 +55,8 @@ export function TopBar({
               onChange={(e) => onModelChange(e.target.value as ModelEndpoint)}
               className="h-8 appearance-none rounded-md border border-[#1E232D] bg-[#11141A] pl-2.5 pr-7 font-mono text-xs font-medium text-[#F3F4F6] transition-colors duration-150 hover:border-[#2A3140] focus:border-[#38BDF8] focus:outline-none"
             >
-              <option value="rf-ensemble-v1">rf-ensemble-v1 (RandomForest)</option>
-              <option value="hgb-gradient-v1">hgb-gradient-v1 (HistGBDT)</option>
+              <option value="rf-ensemble-v1">Random Forest (Balanced)</option>
+              <option value="hgb-gradient-v1">Gradient Boosting (High Recall)</option>
             </select>
             <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6B7280]" />
           </div>

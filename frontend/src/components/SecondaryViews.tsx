@@ -55,11 +55,11 @@ export function ModelPerformanceView({
             <div className="flex items-center gap-3 font-mono text-[11px] text-[#9CA3AF]">
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-2 w-2 rounded-full bg-[#38BDF8]" />
-                rf-ensemble-v1
+                Random Forest
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-2 w-2 rounded-full bg-[#10B981]" />
-                hgb-gradient-v1
+                Gradient Boosting
               </span>
             </div>
           </div>
@@ -125,8 +125,8 @@ export function ModelPerformanceView({
                     : 'border-[#1E232D] bg-[#0C0F14]'
                 }`}
               >
-                <div className="font-mono font-medium text-[#F3F4F6]">{row.id}</div>
-                <div className="mt-0.5 text-[11px] text-[#6B7280]">{row.name}</div>
+                <div className="font-mono font-medium text-[#F3F4F6]">{row.name}</div>
+                <div className="mt-0.5 text-[11px] text-[#6B7280]">{row.id}</div>
                 <div className="mt-2.5 grid grid-cols-3 gap-2 font-mono tabular-nums text-[11px]">
                   <div>
                     <div className="text-[#6B7280]">PR-AUC</div>

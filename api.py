@@ -60,33 +60,56 @@ class OverrideRequest(BaseModel):
     status: Literal["Approved", "2FA Challenged", "Blocked"]
 
 
+CATEGORY_LABELS = {
+    "entertainment": "Entertainment",
+    "food_dining": "Food & Dining",
+    "gas_transport": "Gas & Transport",
+    "grocery_net": "Online Grocery",
+    "grocery_pos": "Grocery Store",
+    "health_fitness": "Health & Fitness",
+    "home": "Home & Furnishings",
+    "kids_pets": "Kids & Pets",
+    "misc_net": "Misc. Online",
+    "misc_pos": "Misc. Retail",
+    "personal_care": "Personal Care",
+    "shopping_net": "Online Shopping",
+    "shopping_pos": "Retail Store (POS)",
+    "travel": "Travel",
+}
+
+
+def _human_category(raw_cat: str) -> str:
+    return CATEGORY_LABELS.get(raw_cat, raw_cat.replace("_", " ").title())
+
+
 def _format_feature_name(raw_name: str) -> str:
     clean = raw_name.replace("num__", "").replace("cat__", "")
     mapping = {
-        "amt": "Transaction_Amount_USD",
-        "amt_vs_avg_ratio": "Amount_vs_Avg_Ratio",
-        "hour": "Hour_of_Day_UTC",
-        "mins_since_last_tx": "Velocity_Mins_Since_Last",
-        "distance_km": "Geo_Haversine_Distance_Km",
-        "age": "Cardholder_Age_Years",
-        "city_pop": "Merchant_City_Population",
-        "day_of_week": "Day_of_Week",
+        "amt": "Purchase Amount ($)",
+        "amt_vs_avg_ratio": "Spend vs. Usual Average",
+        "hour": "Time of Day (Hour)",
+        "mins_since_last_tx": "Minutes Since Last Purchase",
+        "distance_km": "Distance to Merchant (km)",
+        "age": "Cardholder Age",
+        "city_pop": "City Population",
+        "day_of_week": "Day of Week",
     }
     if clean in mapping:
         return mapping[clean]
     if clean.startswith("category_"):
-        return f"Category_{clean.replace('category_', '')}"
+        return f"Category: {_human_category(clean.replace('category_', ''))}"
     if clean.startswith("gender_"):
-        return f"Gender_{clean.replace('gender_', '')}"
+        g = clean.replace("gender_", "")
+        return f"Gender: {'Female' if g == 'F' else 'Male' if g == 'M' else g}"
     return clean
 
 
 def _aggregate_group_name(raw_name: str) -> str:
     clean = raw_name.replace("num__", "").replace("cat__", "")
     if clean.startswith("category_"):
-        return "Merchant_Category"
+        return "Merchant Category"
     if clean.startswith("gender_"):
-        return "Cardholder_Gender"
+        return "Cardholder Gender"
     return _format_feature_name(raw_name)
 
 
@@ -196,16 +219,16 @@ def _load_scored_stream(model_id: ModelId) -> tuple[pd.DataFrame, float]:
             grouped = _compute_rf_tree_contributions(X[row_idx], feature_names)
 
         display_values = {
-            "Transaction_Amount_USD": f"${float(row['feat_amt']):,.2f}",
-            "Amount_vs_Avg_Ratio": f"{float(row['feat_amt_vs_avg_ratio']):.2f}x card avg",
-            "Velocity_Mins_Since_Last": f"{float(row['feat_mins_since_last_tx']):.0f}m elapsed",
-            "Geo_Haversine_Distance_Km": f"{float(row['feat_distance_km']):.1f} km",
-            "Hour_of_Day_UTC": f"{int(row['feat_hour']):02d}:00 UTC",
-            "Day_of_Week": f"Day {int(row['feat_day_of_week'])}",
-            "Cardholder_Age_Years": f"{int(row['feat_age'])} yrs",
-            "Merchant_City_Population": f"{int(float(row['feat_city_pop'])):,}",
-            "Merchant_Category": str(row["feat_category"]),
-            "Cardholder_Gender": str(row["feat_gender"]),
+            "Purchase Amount ($)": f"${float(row['feat_amt']):,.2f}",
+            "Spend vs. Usual Average": f"{float(row['feat_amt_vs_avg_ratio']):.2f}x normal",
+            "Minutes Since Last Purchase": f"{float(row['feat_mins_since_last_tx']):.0f} mins ago",
+            "Distance to Merchant (km)": f"{float(row['feat_distance_km']):.1f} km",
+            "Time of Day (Hour)": f"{int(row['feat_hour']):02d}:00 UTC",
+            "Day of Week": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][int(row["feat_day_of_week"]) % 7],
+            "Cardholder Age": f"{int(row['feat_age'])} yrs",
+            "City Population": f"{int(float(row['feat_city_pop'])):,}",
+            "Merchant Category": _human_category(str(row["feat_category"])),
+            "Cardholder Gender": "Female" if str(row["feat_gender"]) == "F" else "Male",
         }
 
         items = [
@@ -219,8 +242,8 @@ def _load_scored_stream(model_id: ModelId) -> tuple[pd.DataFrame, float]:
         if bool(row["is_anomaly"]):
             items.append(
                 {
-                    "feature": "IsolationForest_Anomaly",
-                    "value": f"score {float(row['anomaly_score']):.3f}",
+                    "feature": "Unusual Pattern Outlier",
+                    "value": f"Anomaly {float(row['anomaly_score']):.3f}",
                     "impact": round(min(0.25, max(0.05, float(row["anomaly_score"]) * 0.5)), 3),
                 }
             )
@@ -242,7 +265,7 @@ def _serialize_tx(row: pd.Series, overrides: dict[str, str]) -> dict:
     state = str(row.get("state", "US"))
     zip_code = str(row.get("zip", ""))
     contribs = row["shap_contribs"]
-    top = contribs[0] if contribs else {"feature": "Transaction_Amount_USD", "impact": 0.0}
+    top = contribs[0] if contribs else {"feature": "Purchase Amount ($)", "impact": 0.0}
 
     return {
         "id": short_id,
@@ -251,7 +274,7 @@ def _serialize_tx(row: pd.Series, overrides: dict[str, str]) -> dict:
         "amount": round(float(row["feat_amt"]), 2),
         "currency": "USD",
         "merchant": merchant_raw,
-        "merchantCategory": category.replace("_", " ").title(),
+        "merchantCategory": _human_category(category),
         "rawCategory": category,
         "riskScore": round(float(row["risk_score"]), 2),
         "isAnomaly": bool(row["is_anomaly"]),
@@ -439,10 +462,9 @@ def get_dashboard_data(
             "meanAbsShap": round(float(imp), 3),
             "direction": "positive" if i < 5 else "mixed",
             "description": (
-                f"{'Permutation PR-AUC importance' if use_hgb else 'Random Forest split importance'} "
-                f"from fraudTest.csv (raw: {name.replace('num__', '').replace('cat__', '')})"
+                f"How strongly this clue drives {'Gradient Boosting' if use_hgb else 'Random Forest'} fraud scores across 555,719 test transactions"
             ),
-            "sampleTrigger": f"weight {(float(imp) * 100):.1f}%",
+            "sampleTrigger": f"{(float(imp) * 100):.1f}% weight",
         }
         for i, (name, imp) in enumerate(imp_list)
     ]
@@ -508,8 +530,8 @@ def get_dashboard_data(
     high_cat = str(top_cat_rows.iloc[0]["feat_category"])
     cat_cluster_df = top_cat_rows[top_cat_rows["feat_category"] == high_cat].head(4)
     entity_cluster = {
-        "clusterName": f"Category Cluster: {high_cat.replace('_', ' ').title()}",
-        "rawCategory": high_cat,
+        "clusterName": f"High-Risk Category: {_human_category(high_cat)}",
+        "rawCategory": _human_category(high_cat),
         "totalInCluster": int((scored_df["feat_category"] == high_cat).sum()),
         "avgRiskScore": round(float(cat_cluster_df["risk_score"].mean()), 2),
         "nodes": [

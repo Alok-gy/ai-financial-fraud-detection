@@ -33,12 +33,14 @@ export function ShapBreakdownCard({ signals, model, loading }: ShapBreakdownCard
         <div className="flex items-start justify-between gap-2">
           <div>
             <h2 className="text-sm font-medium text-[#F3F4F6]">
-              SHAP Risk Signal Breakdown
+              Top Fraud Clues (Feature Impact)
             </h2>
-            <p className="mt-0.5 font-mono text-[11px] text-[#6B7280]">{model}</p>
+            <p className="mt-0.5 text-[11px] text-[#6B7280]">
+              {model === 'rf-ensemble-v1' ? 'Random Forest (Balanced)' : 'Gradient Boosting (High Recall)'}
+            </p>
           </div>
           <span className="rounded border border-[#1E232D] bg-[#0C0F14] px-1.5 py-0.5 font-mono text-[10px] text-[#9CA3AF]">
-            mean |φ|
+            Importance
           </span>
         </div>
 

@@ -107,7 +107,7 @@ export function TransactionTable({
             </span>
           </div>
           <p className="mt-0.5 text-xs text-[#6B7280]">
-            Click any row to inspect full SHAP feature attribution and apply analyst overrides.
+            Click any row to see why the AI flagged it and approve or block it.
           </p>
         </div>
 
@@ -119,7 +119,7 @@ export function TransactionTable({
               type="text"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Search hash, merchant, SHAP..."
+              placeholder="Search merchant, city, clue..."
               aria-label="Search transactions"
               className="h-8 w-full rounded-md border border-[#1E232D] bg-[#0C0F14] pl-8 pr-3 font-mono text-xs text-[#F3F4F6] placeholder-[#6B7280] transition-colors duration-150 focus:border-[#38BDF8] focus:outline-none sm:w-56"
             />
@@ -182,10 +182,10 @@ export function TransactionTable({
                 <th className="px-4 py-2.5">Txn ID</th>
                 <th className="px-4 py-2.5">Timestamp</th>
                 <th className="px-4 py-2.5 text-right">Amount</th>
-                <th className="px-4 py-2.5">Merchant Category</th>
+                <th className="px-4 py-2.5">Merchant &amp; Category</th>
                 <th className="px-4 py-2.5">Risk Score</th>
-                <th className="px-4 py-2.5">Top SHAP Reason</th>
-                <th className="px-4 py-2.5">Action Status</th>
+                <th className="px-4 py-2.5">Primary Risk Clue</th>
+                <th className="px-4 py-2.5">Decision</th>
                 <th className="w-8 px-2 py-2.5" aria-label="Inspect" />
               </tr>
             </thead>
